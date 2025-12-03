@@ -8,6 +8,9 @@ import cloudinary from "cloudinary";
 import courseModel from "../models/course.model";
 import { redis } from "../utils/redis";
 import mongoose from "mongoose";
+import path from "path";
+import { sendMail } from "../utils/sendMail";
+import ejs from "ejs";
 
 //upload course
 export const uploadCourse = CatchAsyncError(
@@ -177,6 +180,136 @@ export const getCourseByUser = CatchAsyncError(async (req: Request, res: Respons
         res.status(200).json({
             success: true,
             content,
+        });
+    } catch (error: any) {
+        return next(new ErrorHandler(error.message, 500));
+    }
+});
+
+interface IAddQuestionData {
+    question: string;
+    courseId: string;
+    contentId: string;
+}
+
+
+// --- Add Question in Course (Image 00dcdd.jpg) ---
+export const addQuestion = CatchAsyncError(async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const { question, courseId, contentId }: IAddQuestionData = req.body; // Assuming IAddQuestionData structure
+        const course = await courseModel.findById(courseId);
+
+        // 1. Validate contentId
+        if (!mongoose.Types.ObjectId.isValid(contentId)) {
+            return next(new ErrorHandler("Invalid content id", 400));
+        }
+
+        // 2. Find the specific course content/module by contentId
+        const courseContent = course?.courseData?.find(
+            (item: any) => item._id.equals(contentId)
+        );
+
+        if (!courseContent) {
+            return next(new ErrorHandler("Invalid content id", 400));
+        }
+
+        // 3. Create a new question object
+        const newQuestion: any = {
+            user: req.user, // Assumes user object is attached to request
+            question,
+            questionReplies: [],
+        };
+
+        // 4. Add the question to the content's questions array
+        courseContent.questions.push(newQuestion);
+
+        // 5. Save the updated course document
+        await course?.save();
+
+        res.status(200).json({
+            success: true,
+            course,
+        });
+    } catch (error: any) {
+        return next(new ErrorHandler(error.message, 500));
+    }
+});
+
+// --- Add Answer to Question (image_fffb5a.jpg) ---
+interface IAddAnswerData {
+    answer: string;
+    courseId: string;
+    contentId: string;
+    questionId: string;
+}
+
+export const addAnswer = CatchAsyncError(async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const { answer, courseId, contentId, questionId }: IAddAnswerData = req.body;
+        const course = await courseModel.findById(courseId);
+
+        // 1. Validate contentId
+        if (!mongoose.Types.ObjectId.isValid(contentId)) {
+            return next(new ErrorHandler("Invalid content id", 400));
+        }
+
+        // 2. Find the specific course content/module
+        const courseContent = course?.courseData?.find(
+            (item: any) => item._id.equals(contentId)
+        );
+
+        if (!courseContent) {
+            return next(new ErrorHandler("Invalid content id", 400));
+        }
+
+        // 3. Find the specific question by questionId
+        const question = courseContent.questions.find(
+            (item: any) => item._id.equals(questionId)
+        );
+
+        if (!question) {
+            return next(new ErrorHandler("Invalid question id", 400));
+        }
+
+        // 4. Create a new answer object
+        const newAnswer: any = {
+            user: req.user,
+            answer,
+        };
+
+        // 5. Add the answer to the question's replies array
+        question.questionReplies.push(newAnswer);
+
+        // 6. Save the updated course document
+        await course?.save();
+
+        // --- Email Notification Logic (image_fff01b.png) ---
+        // Checks if the user answering is NOT the user who asked the question
+        if (req.user?._id !== question.user._id) { 
+            const data = {
+                name: question.user.name,
+                title: courseContent.title,
+            };
+
+            // Assuming ejs.renderFile and sendMail are implemented elsewhere
+            const html = await ejs.renderFile(path.join(__dirname, "../mails/question-reply.ejs"), data);
+
+            try {
+                await sendMail({
+                    email: question.user.email,
+                    subject: "Question Reply",
+                    template: "question-reply.ejs",
+                    data,
+                });
+            } catch (error: any) {
+                // Log or handle email error silently if the primary API response is successful
+                console.error("Email failed to send:", error.message); 
+            }
+        }
+
+        res.status(200).json({
+            success: true,
+            course,
         });
     } catch (error: any) {
         return next(new ErrorHandler(error.message, 500));
