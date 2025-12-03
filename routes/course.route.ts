@@ -1,5 +1,5 @@
 import { Express, Router } from "express";
-import { addAnswer, addQuestion, editCourse, getAllCourses, getCourseByUser, getSingleCourse, uploadCourse } from "../controller/course.controller";
+import { addAnswer, addQuestion, addReplyToReview, addReview, editCourse, getAllCourses, getCourseByUser, getSingleCourse, uploadCourse } from "../controller/course.controller";
 import { authorizeRoles, isAuthenticated } from "../middleware/auth";
 
 const courseRouter = Router();
@@ -11,5 +11,8 @@ courseRouter.get("/get-courses",getAllCourses);
 courseRouter.get("/get-course-content/:id",isAuthenticated,getCourseByUser);
 courseRouter.put("/add-question", isAuthenticated, addQuestion);
 courseRouter.put("/add-answer", isAuthenticated, addAnswer);
+courseRouter.put("/add-review/:id", isAuthenticated, addReview);
+courseRouter.put("/add-reply", isAuthenticated,authorizeRoles("admin"), addReplyToReview);
 
 export default courseRouter;
+ 
